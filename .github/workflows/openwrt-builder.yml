@@ -192,7 +192,7 @@ jobs:
       with:
         tag_name: ${{ steps.tag.outputs.release_tag }}
         body_path: release.txt
-        draft: true
+        draft: false
         files: ${{ env.FIRMWARE }}/*
 
     - name: Delete workflow runs
