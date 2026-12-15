@@ -24,6 +24,7 @@ env:
   CONFIG_REPO_PATH: backup-OpenWrt
   FEEDS_CONF: feeds.conf.default
   CONFIG_FILE: .config
+  FW_TAG: x86_64
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
   UPLOAD_BIN_DIR: false
@@ -104,7 +105,14 @@ jobs:
         fi
         echo "Using overlay source: $SRC"
         mkdir -p openwrt/files/etc
-        rsync -a --exclude='.git' --exclude='.DS_Store' "$SRC/" openwrt/files/etc/
+        # 主机密钥/TLS 私钥不烧进固件：设备首启自行生成，否则镜像外泄即可被中间人。
+        # 口令哈希与 ZeroTier 身份保留（release 为 draft，仅仓库所有者可见）。
+        rsync -a --exclude='.git' --exclude='.DS_Store' \
+          --exclude='/dropbear/dropbear_rsa_host_key' \
+          --exclude='/dropbear/dropbear_ed25519_host_key' \
+          --exclude='/dropbear/dropbear_ecdsa_host_key' \
+          --exclude='/uhttpd.key' --exclude='/uhttpd.crt' \
+          "$SRC/" openwrt/files/etc/
         rm -rf private-config
 
     - name: Load custom configuration
@@ -162,6 +170,11 @@ jobs:
         fi
         cd "${firmware_dirs[0]}"
         rm -rf packages
+        STAMP=$(date +%Y%m%d-%H%M)
+        for f in openwrt-*; do
+          [ -f "$f" ] && mv "$f" "${FW_TAG}-${STAMP}-${f#openwrt-}"
+        done
+        ls | grep -v '^sha256sums$' | xargs sha256sum > sha256sums
         echo "FIRMWARE=$PWD" >> $GITHUB_ENV
         echo "status=success" >> $GITHUB_OUTPUT
 
@@ -192,7 +205,7 @@ jobs:
       with:
         tag_name: ${{ steps.tag.outputs.release_tag }}
         body_path: release.txt
-        draft: false
+        draft: true
         files: ${{ env.FIRMWARE }}/*
 
     - name: Delete workflow runs
